@@ -10,15 +10,17 @@ final class Board extends Docket {
   final CompoundTag data;
   final ListTag wanted;
   int page;
-  boolean posters;
+  boolean posters, laws;
 
   Board(CompoundTag t) {
     super("Вестник деревни");
     data = t;
+    laws = t.getBoolean("laws");
     wanted = data.getList("wanted", 10);
   }
 
   void tab(boolean show) {
+    laws = false;
     posters = show;
     age = 0;
     refresh();
@@ -26,22 +28,27 @@ final class Board extends Docket {
 
   void buttons() {
     action(
-        "Газета",
-        "Свежий номер и указ мэра.",
-        12,
+        "Газета", "Свежий номер.", 12, 195, 70, !laws && !posters ? TEAL : NAVY, () -> tab(false));
+    action(
+        "Законы",
+        "Указы и сроки.",
+        85,
         195,
-        102,
-        posters ? NAVY : TEAL,
-        () -> tab(false));
+        71,
+        laws ? TEAL : NAVY,
+        () -> {
+          onClose();
+          minecraft.player.connection.sendCommand("court laws");
+        });
     action(
         "Розыск • " + wanted.size(),
-        "Плакаты игроков, которые сейчас в мире.",
-        118,
+        "Плакаты игроков.",
+        159,
         195,
-        104,
+        74,
         posters ? WINE : NAVY,
         () -> tab(true));
-    action("Закрыть", "Вернуться в мир.", 226, 195, 72, NAVY, this::onClose);
+    action("Закрыть", "Вернуться в мир.", 236, 195, 62, NAVY, this::onClose);
     if (posters && wanted.size() > 1) {
       action(
           "‹",
@@ -83,6 +90,46 @@ final class Board extends Docket {
   }
 
   void page(GuiGraphics g) {
+    if (laws) {
+      long now = minecraft.level.getGameTime();
+      long left = Math.max(0, (data.getLong("nextLaw") - now + 19) / 20);
+      if (left == 0 && age % 40 == 20) {
+        minecraft.player.connection.sendCommand("court laws");
+      }
+      long grace = Math.max(0, (data.getLong("graceUntil") - now + 19) / 20);
+      banner(
+          g, "Указы № " + data.getInt("edition"), "Смена через " + left + " с", Items.BELL, NAVY);
+      center(
+          g,
+          grace > 0 ? "Ознакомление • ещё " + grace + " с" : "Действуют в деревнях и рядом с судом",
+          12,
+          39,
+          286,
+          grace > 0 ? TEAL : WINE);
+      int y = 54;
+      for (int id : data.getIntArray("ids")) {
+        well(g, 12, y, 286, 39);
+        icon(
+            g,
+            switch (id) {
+              case 0, 5 -> Items.LEATHER_BOOTS;
+              case 1 -> Items.GOLDEN_CHESTPLATE;
+              case 2 -> Items.POPPY;
+              case 3 -> Items.BRICKS;
+              case 4 -> Items.EMERALD;
+              case 6 -> Items.BREAD;
+              case 7 -> Items.LEAD;
+              default -> Items.IRON_HELMET;
+            },
+            19,
+            y + 11);
+        text(g, Rules.LABELS[id], 43, y + 7, 245, INK);
+        text(g, Rules.HINTS[id], 43, y + 22, 245, MUTED);
+        y += 42;
+      }
+      center(g, "Повторная жалоба повышает розыск и штраф.", 11, 182, 288, WINE);
+      return;
+    }
     CompoundTag s =
         posters && !wanted.isEmpty() ? wanted.getCompound(page) : data.getCompound("story");
     banner(
@@ -94,7 +141,7 @@ final class Board extends Docket {
         posters ? Court.CUFFS.get() : Items.WRITABLE_BOOK,
         posters ? WINE : TEAL);
     icon(g, Items.BELL, 11, 34);
-    text(g, "Указ дня", 31, 38, 51, WINE);
+    text(g, "Новый указ", 31, 38, 51, WINE);
     text(g, data.getString("law"), 85, 38, 210, INK);
     rect(g, 12, 52, 286, 1, 0xff8b603e);
     well(g, 12, 58, 286, 124);

@@ -12,6 +12,15 @@ final class Verdict {
     };
   }
 
+  static int adjust(int base, int severity, int judge, int repeat, boolean admit) {
+    int percent = (severity == 0 ? 100 : severity);
+    int factor =
+        100
+            + Math.min(5, repeat) * 20
+            + (judge == 0 && repeat > 0 ? 25 : judge == 1 && admit ? -25 : 0);
+    return Math.max(1, (base * percent * factor + 9999) / 10000);
+  }
+
   static int stars(int previous) {
     return Math.min(5, previous + 1);
   }
@@ -19,7 +28,9 @@ final class Verdict {
   static int severity(int crime) {
     return switch (crime) {
       case 0, 2 -> 2;
-      case 10 -> 3;
+      case 10, 13 -> 3;
+      case 12 -> 4;
+      case 14 -> 2;
       default -> 1;
     };
   }

@@ -6,6 +6,17 @@ public class TrialTest {
   }
 
   public static void main(String[] args) {
+    check(Verdict.severity(12) == 4);
+    check(Verdict.severity(13) > Verdict.severity(11));
+    for (int base = 1; base <= 60; base++)
+      for (int severity : new int[] {50, 100, 200})
+        for (int judge = 0; judge < 3; judge++)
+          for (int repeat = 0; repeat < 5; repeat++) {
+            int n = Verdict.adjust(base, severity, judge, repeat, false);
+            check(n >= 1);
+            check(n <= Verdict.adjust(base, severity, judge, repeat + 1, false));
+            check(n >= Verdict.adjust(base, severity, judge, repeat, true));
+          }
     for (int mask = 0; mask < 64; mask++) {
       boolean lawyer = (mask & 1) > 0, lie = (mask & 2) > 0, fake = (mask & 4) > 0;
       boolean weak = (mask & 8) > 0, asked = (mask & 16) > 0, nap = (mask & 32) > 0;

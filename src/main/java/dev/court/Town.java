@@ -7,21 +7,11 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.*;
 import net.minecraft.world.entity.*;
-import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.*;
 
 final class Town {
-  static final String[] RULES = {
-    "Запрещено прыгать", "Золотая броня вне закона", "Поздоровайтесь с големом (ПКМ)"
-  };
-
-  static int rule(ServerLevel l) {
-    long day = l.getDayTime() / 24000;
-    return Math.floorMod(new java.util.Random(l.getSeed() + day / 2).nextInt(2) + (int) day, 3);
-  }
-
   static boolean inside(ServerPlayer p) {
     return p.serverLevel().isVillage(p.blockPosition())
         || !p.level()
@@ -32,40 +22,6 @@ final class Town {
             .isEmpty();
   }
 
-  static void daily(ServerPlayer p, Law law) {
-    var d = data(p);
-    var l = p.serverLevel();
-    if (!inside(p)) {
-      return;
-    }
-    int rule = rule(l);
-    if (!d.contains("notice")
-        || d.getInt("notice") != rule
-        || d.getLong("lastDay") != l.getDayTime() / 24000) {
-      say(p, "Мэр: «Указ дня! " + RULES[rule] + "». Доска: /court board");
-      d.putInt("notice", rule);
-      d.putLong("lastDay", l.getDayTime() / 24000);
-      d.putInt("greet", 0);
-    }
-    if (rule == 1 && p.tickCount % 200 == 0) {
-      for (var stack : p.getArmorSlots())
-        if (stack.getItem() instanceof ArmorItem a && a.getMaterial() == ArmorMaterials.GOLD) {
-          law.report(p, 7, p.blockPosition());
-          break;
-        }
-    }
-    if (rule == 2
-        && !l.getEntitiesOfClass(IronGolem.class, p.getBoundingBox().inflate(6)).isEmpty()) {
-      int time = d.getInt("greet");
-      if (time == 0) say(p, "Поприветствуйте голема за 10 секунд! ПКМ.");
-      if (time >= 0) d.putInt("greet", time + 1);
-      if (time == 10) {
-        law.report(p, 8, p.blockPosition());
-        d.putInt("greet", -1);
-      }
-    }
-  }
-
   static void municipal(ServerLevel l, BlockPos b, ServerPlayer p) {
     Actors.post(l, b.offset(1, 1, 3), "Мэр Мирон", "mayor");
     for (int i = 0; i < 24; i++) {
@@ -74,10 +30,11 @@ final class Town {
       var t = Hall.site(l, b.offset(dx, 0, dz), true);
       if (t == null) continue;
       prison(l, t);
+      Gazette.get(p).rememberCell(l, t.offset(-2, 1, -1));
       say(p, "Караульный двор: " + t.toShortString());
       return;
     }
-    say(p, "Для тюрьмы не хватило места. Арест будет проходить на месте.");
+    say(p, "Для тюрьмы не хватило места. Доступна окружная тюрьма.");
   }
 
   static void prison(ServerLevel l, BlockPos b) {
@@ -134,55 +91,6 @@ final class Town {
     l.addFreshEntity(g);
   }
 
-  static boolean safe(ServerLevel l, BlockPos b) {
-    return l.getWorldBorder().isWithinBounds(b)
-        && l.getBlockState(b.below()).is(Blocks.STONE_BRICKS)
-        && l.isEmptyBlock(b)
-        && l.isEmptyBlock(b.above());
-  }
-
-  static void enter(ServerPlayer p) {
-    var d = data(p);
-    d.remove("exit");
-    d.remove("labor");
-    var l = p.serverLevel();
-    for (var v :
-        l.getEntitiesOfClass(
-            Villager.class, p.getBoundingBox().inflate(96), a -> a.getTags().contains("inmate"))) {
-      var memory = v.getPersistentData();
-      var cell =
-          memory.contains("cell")
-              ? BlockPos.of(memory.getLong("cell"))
-              : (memory.contains("bench")
-                      ? BlockPos.of(memory.getLong("bench"))
-                      : v.blockPosition())
-                  .west(4);
-      if (!l.hasChunksAt(cell, cell.south(4))
-          || !l.getEntitiesOfClass(
-                  ServerPlayer.class, new net.minecraft.world.phys.AABB(cell).inflate(1.5))
-              .isEmpty()) continue;
-      var exit = cell.south(4);
-      if (!safe(l, cell)
-          || !safe(l, exit)
-          || !l.getBlockState(cell.south(2)).is(Blocks.OAK_FENCE_GATE)) continue;
-      d.putLong("exit", exit.asLong());
-      p.stopRiding();
-      p.teleportTo(cell.getX() + .5, cell.getY(), cell.getZ() + .5);
-      say(p, "Труд в камере: сдайте землю командой /court work. Открытая калитка ведёт на выход.");
-      return;
-    }
-  }
-
-  static void leave(ServerPlayer p) {
-    var d = data(p);
-    if (!d.contains("exit")) return;
-    var a = BlockPos.of(d.getLong("exit"));
-    d.remove("exit");
-    if (d.getString("world").equals(p.level().dimension().location().toString())
-        && p.blockPosition().closerThan(a, 10)
-        && safe(p.serverLevel(), a)) p.teleportTo(a.getX() + .5, a.getY(), a.getZ() + .5);
-  }
-
   static int work(ServerPlayer p) {
     var d = data(p);
     if (d.getInt("jail") <= 1 || d.getBoolean("labor") || !take(p, Items.DIRT, 1)) {
@@ -196,9 +104,14 @@ final class Town {
   }
 
   static int board(ServerPlayer p) {
+    return board(p, false);
+  }
+
+  static int board(ServerPlayer p, boolean laws) {
     var out = new CompoundTag();
     out.putBoolean("board", true);
-    out.putString("law", RULES[rule(p.serverLevel())]);
+    Rules.sheet(p, out);
+    out.putBoolean("laws", laws);
     out.putInt("rep", data(p).getInt("rep"));
     out.putInt("day", (int) (p.level().getDayTime() / 24000 + 1));
     out.putInt("work", data(p).getInt("work"));
@@ -236,7 +149,8 @@ final class Town {
         || q.isCreative()
         || d.getInt("jail") > 0
         || d.getBoolean("caught")) return;
-    d.putBoolean("caught", true);
+    Custody.arrest(q);
+    if (!d.getBoolean("caught")) return;
     q.addEffect(
         new net.minecraft.world.effect.MobEffectInstance(
             net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN, 100, 3));
@@ -246,6 +160,5 @@ final class Town {
       say(p, "Награда за поимку: " + stars);
     }
     say(q, "Задержаны! Дело передано в суд.");
-    present(q);
   }
 }

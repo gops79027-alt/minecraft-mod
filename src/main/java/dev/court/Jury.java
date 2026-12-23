@@ -23,6 +23,12 @@ final class Jury {
   static void prepare(ServerPlayer p, int mode) {
     var d = data(p);
     var r = p.getRandom();
+    Procession.reset(d, r.nextInt(3));
+    if (mode != 0) {
+      d.remove("facts");
+      d.remove("extra");
+      d.remove("repeat");
+    }
     d.putInt("mode", mode);
     d.putInt("event", r.nextInt(4));
     d.putInt("clue", r.nextInt(4));
@@ -145,12 +151,28 @@ final class Jury {
   static boolean decide(ServerPlayer p, String answer, boolean fraud) {
     var d = data(p);
     boolean expert = answer.equals("lawyer") && !fraud;
-    boolean contradiction = answer.equals("object") && d.getInt("crime") != d.getInt("witness");
+    boolean contradiction =
+        answer.equals("object")
+            && d.getBoolean("detail")
+            && d.getInt("crime") != d.getInt("witness");
     boolean forged = answer.equals("evidence") && fake(d.getInt("clue")) && d.getBoolean("looked");
-    boolean weak = d.getInt("who") == 1 && d.getBoolean("asked") && answer.equals("object");
+    boolean weak =
+        d.getBoolean("source")
+            && answer.equals("object")
+            && (d.getInt("who") == 1
+                || d.getInt("who") == 2
+                || d.contains("facts") && !d.getCompound("facts").getBoolean("seen"));
+    boolean accident = answer.equals("accident") && d.getCompound("facts").getBoolean("indirect");
+    weak |= accident;
     boolean[] votes =
         Verdict.votes(
             expert, contradiction, forged, weak, d.getBoolean("asked"), d.getBoolean("nap"));
+    if (d.getInt("judge") == 2 && forged) votes[3] = true;
+    boolean direct = answer.equals("peace") || answer.equals("admit");
+    if (!direct) d.putBoolean("nap", d.getBoolean("nap") && !(d.getInt("judge") == 2 && forged));
+    int mask = 0;
+    for (int i = 0; i < 4; i++) if (votes[i]) mask |= 1 << i;
+    d.putInt("voteMask", mask);
     int yes = 0;
     String line = "";
     for (int i = 0; i < 4; i++) {
@@ -158,7 +180,7 @@ final class Jury {
       if (votes[i] && !asleep) yes++;
       line += NAMES[i] + (asleep ? " zZ " : votes[i] ? " §a+ §r" : " §c− §r");
     }
-    boolean direct = answer.equals("peace") || answer.equals("admit");
+
     d.putString("votes", direct ? "" : line);
     d.putString(
         "reason",
@@ -168,13 +190,17 @@ final class Jury {
               d.getInt("mode") == 0 ? "Признание смягчило наказание." : "Защита отозвана.";
           case "lawyer" ->
               fraud ? "Адвокат скрылся с гонораром!" : "Адвокат нашёл ошибку в протоколе.";
+          case "accident" ->
+              accident
+                  ? "Косвенный урон. Умысел не доказан."
+                  : "Протокол указывает на прямое нападение.";
           case "object" ->
               contradiction
                   ? "Свидетель описал другое дело."
-                  : weak ? "Попугай повторял слухи." : "Показания совпали с протоколом.";
+                  : weak ? "Нет надёжного очевидца." : "Противоречие не доказано.";
           default -> forged ? "Суд исключил поддельную улику." : "Экспертиза подтвердила улику.";
         });
-    if (!direct) say(p, line + " • За защиту: " + yes);
+
     return yes >= 2 && !answer.equals("admit");
   }
 

@@ -9,7 +9,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 record Hearing(net.minecraft.nbt.CompoundTag d) {
   static final SimpleChannel NET =
       NetworkRegistry.newSimpleChannel(
-          new ResourceLocation(Court.ID, "trial"), () -> "3", "3"::equals, "3"::equals);
+          new ResourceLocation(Court.ID, "trial"), () -> "4", "4"::equals, "4"::equals);
 
   static void init() {
     NET.messageBuilder(Hearing.class, 0, NetworkDirection.PLAY_TO_CLIENT)

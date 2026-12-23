@@ -1,13 +1,36 @@
 package dev.court;
 
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.saveddata.SavedData;
 
 final class Gazette extends SavedData {
   CompoundTag story = new CompoundTag();
+  CompoundTag laws = new CompoundTag();
 
   private net.minecraft.nbt.ListTag halls = new net.minecraft.nbt.ListTag();
+
+  private net.minecraft.nbt.ListTag prisons = new net.minecraft.nbt.ListTag();
+
+  void rememberCell(ServerLevel l, net.minecraft.core.BlockPos a) {
+    var t = new CompoundTag();
+    t.putString("dim", l.dimension().location().toString());
+    t.putLong("cell", a.asLong());
+    prisons.add(t);
+    setDirty();
+  }
+
+  java.util.List<net.minecraft.core.BlockPos> cells(ServerLevel l, net.minecraft.core.BlockPos b) {
+    var result = new java.util.ArrayList<net.minecraft.core.BlockPos>();
+    for (int i = 0; i < prisons.size(); i++) {
+      var row = prisons.getCompound(i);
+      var a = net.minecraft.core.BlockPos.of(row.getLong("cell"));
+      if (row.getString("dim").equals(l.dimension().location().toString()) && a.closerThan(b, 96))
+        result.add(a);
+    }
+    return result;
+  }
 
   boolean hasHall(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos) {
     for (int i = 0; i < halls.size(); i++) {
@@ -34,6 +57,8 @@ final class Gazette extends SavedData {
             t -> {
               var g = new Gazette();
               g.halls = t.getList("halls", 10);
+              g.prisons = t.getList("prisons", 10);
+              g.laws = t.getCompound("laws");
               g.story = t.getCompound("story");
               return g;
             },
@@ -43,7 +68,9 @@ final class Gazette extends SavedData {
 
   @Override
   public CompoundTag save(CompoundTag t) {
+    t.put("laws", laws);
     t.put("story", story);
+    t.put("prisons", prisons);
     t.put("halls", halls);
     return t;
   }
