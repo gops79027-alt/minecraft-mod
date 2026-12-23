@@ -1,0 +1,20 @@
+modLoader="javafml"
+loaderVersion="[47,48)"
+license="All rights reserved"
+[[mods]]
+modId="chickencourt"
+version="1.0.0"
+displayName="Куриный суд"
+description="Курицы имеют право на защиту. И вы тоже."
+[[dependencies.chickencourt]]
+modId="forge"
+mandatory=true
+versionRange="[47.3.0,48)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.chickencourt]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1]"
+ordering="NONE"
+side="BOTH"
