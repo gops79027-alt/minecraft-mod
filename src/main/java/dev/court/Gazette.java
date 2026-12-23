@@ -7,6 +7,25 @@ import net.minecraft.world.level.saveddata.SavedData;
 final class Gazette extends SavedData {
   CompoundTag story = new CompoundTag();
 
+  private net.minecraft.nbt.ListTag halls = new net.minecraft.nbt.ListTag();
+
+  boolean hasHall(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos) {
+    for (int i = 0; i < halls.size(); i++) {
+      var entry = halls.getCompound(i);
+      if (entry.getString("dim").equals(level.dimension().location().toString())
+          && net.minecraft.core.BlockPos.of(entry.getLong("pos")).closerThan(pos, 96)) return true;
+    }
+    return false;
+  }
+
+  void remember(net.minecraft.server.level.ServerLevel l, net.minecraft.core.BlockPos b) {
+    var row = new CompoundTag();
+    row.putString("dim", l.dimension().location().toString());
+    row.putLong("pos", b.asLong());
+    halls.add(row);
+    setDirty();
+  }
+
   static Gazette get(ServerPlayer p) {
     return p.getServer()
         .overworld()
@@ -14,6 +33,7 @@ final class Gazette extends SavedData {
         .computeIfAbsent(
             t -> {
               var g = new Gazette();
+              g.halls = t.getList("halls", 10);
               g.story = t.getCompound("story");
               return g;
             },
@@ -24,6 +44,7 @@ final class Gazette extends SavedData {
   @Override
   public CompoundTag save(CompoundTag t) {
     t.put("story", story);
+    t.put("halls", halls);
     return t;
   }
 
@@ -45,10 +66,19 @@ final class Gazette extends SavedData {
         "result",
         answer.equals("peace") ? "Мировая в Крае" : win ? "Оправдание" : "Обвинительный приговор");
     s.putInt("mode", d.getInt("mode"));
+    s.putLong("day", p.level().getDayTime() / 24000 + 1);
+    s.putInt("number", g.story.getInt("number") + 1);
+    s.putString("report", d.getString("reason"));
     g.story = s;
     g.setDirty();
     for (var q : p.getServer().getPlayerList().getPlayers())
-      if (q == p || Town.inside(q))
+      if (q == p
+          || q.distanceToSqr(p) < 4096
+              && q.level() == p.level()
+              && Town.inside(q)
+              && q.level().getGameTime() > Law.data(q).getLong("newsAfter")) {
+        Law.data(q).putLong("newsAfter", q.level().getGameTime() + 2400);
         Law.say(q, "Свежая газета! " + s.getString("title") + " /court board");
+      }
   }
 }

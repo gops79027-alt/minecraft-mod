@@ -2,5 +2,10 @@
   "item.chickencourt.summons": "Судебная повестка",
   "item.chickencourt.gavel": "Молоток судьи",
   "item.chickencourt.cuffs": "Наручники",
-  "item.chickencourt.uniform": "Полицейский мундир"
+  "item.chickencourt.uniform": "Полицейский мундир",
+  "tab.chickencourt": "Судный день",
+  "tip.chickencourt.summons": "ПКМ — открыть своё дело",
+  "tip.chickencourt.gavel": "ПКМ по жителю — взять дело",
+  "tip.chickencourt.board": "Красться + ПКМ — доска объявлений",
+  "tip.chickencourt.cuffs": "ПКМ по беглецу — задержать"
 }

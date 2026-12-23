@@ -7,15 +7,17 @@ permissions:
   contents: write
 jobs:
   attach:
-    if: github.ref == 'refs/tags/v2.0.0'
+    if: github.ref == 'refs/tags/v3.0.0'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Upload the checked JAR
+      - name: Upload the checked JAR and gameplay captures
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha256sum --check downloads/SHA256SUMS
-          gh release upload v2.0.0 downloads/chicken-court-2.0.0.jar
+          gh release upload v3.0.0 downloads/chicken-court-3.0.0.jar
+          gh release upload v3.0.0 showcase/3.0/{hall,staff,hearing,prison,defense,paper,wanted,items,village,trial,acquitted,reward,before-hall,before-hearing}.png
+          gh release upload v3.0.0 showcase/3.0/{appeal,counsel,trial}.mp4

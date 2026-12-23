@@ -30,14 +30,48 @@ public class Court {
               });
 
   static RegistryObject<Item> item(String name) {
-    return ITEMS.register(name, () -> new Item(new Item.Properties().stacksTo(1)));
+    return ITEMS.register(
+        name,
+        () ->
+            new Item(new Item.Properties().stacksTo(1)) {
+              @Override
+              public void appendHoverText(
+                  ItemStack s,
+                  net.minecraft.world.level.Level level,
+                  java.util.List<net.minecraft.network.chat.Component> lines,
+                  TooltipFlag flags) {
+                lines.add(
+                    net.minecraft.network.chat.Component.translatable("tip.chickencourt." + name)
+                        .withStyle(net.minecraft.ChatFormatting.GRAY));
+                if (name.equals("gavel"))
+                  lines.add(
+                      net.minecraft.network.chat.Component.translatable("tip.chickencourt.board")
+                          .withStyle(net.minecraft.ChatFormatting.GOLD));
+              }
+            });
+  }
+
+  private static final DeferredRegister<CreativeModeTab> TABS =
+      DeferredRegister.create(net.minecraft.core.registries.Registries.CREATIVE_MODE_TAB, ID);
+
+  static {
+    TABS.register(
+        "court",
+        () ->
+            CreativeModeTab.builder()
+                .title(net.minecraft.network.chat.Component.translatable("tab.chickencourt"))
+                .icon(() -> GAVEL.get().getDefaultInstance())
+                .displayItems((ctx, out) -> ITEMS.getEntries().forEach(i -> out.accept(i.get())))
+                .build());
   }
 
   public Court() {
     var bus = FMLJavaModLoadingContext.get().getModEventBus();
     ITEMS.register(bus);
+    TABS.register(bus);
     Hearing.init();
     net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(new Law());
+    net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(new Actors());
     bus.addListener(this::tab);
   }
 

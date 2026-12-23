@@ -24,6 +24,7 @@ final class Jury {
     var d = data(p);
     var r = p.getRandom();
     d.putInt("mode", mode);
+    d.putInt("event", r.nextInt(4));
     d.putInt("clue", r.nextInt(4));
     d.putBoolean("asked", false);
     d.putBoolean("looked", false);
@@ -42,9 +43,20 @@ final class Jury {
     d.putInt("witness", words);
   }
 
+  static int fee(int rep) {
+    return rep >= 4 ? 2 : 3;
+  }
+
   static int start(ServerPlayer p, boolean dragon, boolean test) {
+    return start(p, dragon, test, null);
+  }
+
+  static int start(ServerPlayer p, boolean dragon, boolean test, Villager selected) {
     var d = data(p);
-    if (d.getInt("mode") != 0 || d.getInt("stars") != 0 || d.getInt("jail") > 0) {
+    if (d.contains("pendingCharge")
+        || d.getInt("mode") != 0
+        || d.getInt("stars") != 0
+        || d.getInt("jail") > 0) {
       say(p, "Сначала завершите текущее дело.");
       return 0;
     }
@@ -64,18 +76,27 @@ final class Jury {
                 .getEntitiesOfClass(
                     Villager.class,
                     p.getBoundingBox().inflate(10),
-                    v -> !v.getTags().contains("court_staff") && !v.isBaby());
+                    v ->
+                        !v.getTags().contains("court_staff")
+                            && !v.getTags().contains("mayor")
+                            && !v.getTags().contains("inmate")
+                            && !v.isBaby()
+                            && v.isAlive());
         if (clients.isEmpty()) {
           say(p, "Подойдите к взрослому жителю вне судейской коллегии.");
           return 0;
         }
+        var client =
+            clients.contains(selected)
+                ? selected
+                : clients.stream()
+                    .min(java.util.Comparator.comparingDouble(v -> v.distanceToSqr(p)))
+                    .orElseThrow();
         d.putString(
             "client",
-            clients
-                .get(0)
-                .getDisplayName()
-                .getString()
-                .substring(0, Math.min(16, clients.get(0).getDisplayName().getString().length())));
+            client.hasCustomName() ? client.getCustomName().getString() : "Житель деревни");
+        client.getLookControl().setLookAt(p);
+        say(p, "Подзащитный: «Ручаюсь бородой, я этого не делал!»");
       }
     }
     if (test) d.putString("client", "Фермер Федот");
@@ -85,14 +106,35 @@ final class Jury {
     prepare(p, dragon ? 2 : 1);
     if (!dragon && d.getInt("witness") == d.getInt("crime") && !fake(d.getInt("clue")))
       d.putInt("clue", 1 + p.getRandom().nextInt(2));
-    new Hearing(d).send(p);
+    if (!test
+        && !dragon
+        && !p.level()
+            .getEntitiesOfClass(
+                Villager.class, p.getBoundingBox().inflate(9), v -> v.getTags().contains("judge"))
+            .isEmpty()) Actors.call(p);
+    else present(p);
     return 1;
   }
 
   static int investigate(ServerPlayer p, String answer) {
     var d = data(p);
-    d.putBoolean(answer.equals("ask") ? "asked" : "looked", true);
-    new Hearing(d).send(p);
+    boolean ask = answer.equals("ask");
+    String key = ask ? "asked" : "looked";
+    if (!d.getBoolean(key)) {
+      d.putBoolean(key, true);
+      sound(
+          p,
+          ask
+              ? switch (d.getInt("who")) {
+                case 1 -> net.minecraft.sounds.SoundEvents.PARROT_AMBIENT;
+                case 2 -> net.minecraft.sounds.SoundEvents.SHEEP_AMBIENT;
+                case 3 -> net.minecraft.sounds.SoundEvents.CHICKEN_AMBIENT;
+                default -> net.minecraft.sounds.SoundEvents.VILLAGER_AMBIENT;
+              }
+              : net.minecraft.sounds.SoundEvents.BOOK_PAGE_TURN);
+      Actors.question(p, ask);
+    }
+    present(p);
     return 1;
   }
 
@@ -116,7 +158,23 @@ final class Jury {
       if (votes[i] && !asleep) yes++;
       line += NAMES[i] + (asleep ? " zZ " : votes[i] ? " §a+ §r" : " §c− §r");
     }
-    say(p, line + " • За защиту: " + yes);
+    boolean direct = answer.equals("peace") || answer.equals("admit");
+    d.putString("votes", direct ? "" : line);
+    d.putString(
+        "reason",
+        switch (answer) {
+          case "peace" -> "Стороны договорились без голосования.";
+          case "admit" ->
+              d.getInt("mode") == 0 ? "Признание смягчило наказание." : "Защита отозвана.";
+          case "lawyer" ->
+              fraud ? "Адвокат скрылся с гонораром!" : "Адвокат нашёл ошибку в протоколе.";
+          case "object" ->
+              contradiction
+                  ? "Свидетель описал другое дело."
+                  : weak ? "Попугай повторял слухи." : "Показания совпали с протоколом.";
+          default -> forged ? "Суд исключил поддельную улику." : "Экспертиза подтвердила улику.";
+        });
+    if (!direct) say(p, line + " • За защиту: " + yes);
     return yes >= 2 && !answer.equals("admit");
   }
 
@@ -133,16 +191,16 @@ final class Jury {
                   ? "Дракон оправдан. Первая запись в кадастре сделана когтем."
                   : "Край передан общине эндерменов. Дракон подаёт апелляцию.";
       d.putString("ending", ending);
-      say(p, ending);
+      d.putString("result", ending);
     } else {
       int rep = Math.max(-10, Math.min(20, d.getInt("rep") + (win ? 1 : -1)));
       d.putInt("rep", rep);
       d.putLong("retainer", p.level().getGameTime() + 2400);
       int pay = 2 + Math.max(0, rep / 4);
       if (win) p.getInventory().placeItemBackInInventory(new ItemStack(Items.EMERALD, pay));
-      say(
-          p,
-          (win ? "Подзащитный свободен! Гонорар: " + pay : "Дело проиграно. Гонорар отменён.")
+      d.putString(
+          "result",
+          (win ? "Победа! Изумрудов: " + pay : "Дело проиграно. Гонорар отменён.")
               + " • Репутация: "
               + rep);
     }

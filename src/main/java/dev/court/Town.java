@@ -11,7 +11,6 @@ import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.*;
-import net.minecraft.world.level.levelgen.Heightmap;
 
 final class Town {
   static final String[] RULES = {
@@ -37,17 +36,18 @@ final class Town {
     var d = data(p);
     var l = p.serverLevel();
     if (!inside(p)) {
-      d.remove("notice");
-      d.remove("greet");
       return;
     }
     int rule = rule(l);
-    if (!d.contains("notice") || d.getInt("notice") != rule) {
+    if (!d.contains("notice")
+        || d.getInt("notice") != rule
+        || d.getLong("lastDay") != l.getDayTime() / 24000) {
       say(p, "Мэр: «Указ дня! " + RULES[rule] + "». Доска: /court board");
       d.putInt("notice", rule);
+      d.putLong("lastDay", l.getDayTime() / 24000);
       d.putInt("greet", 0);
     }
-    if (rule == 1) {
+    if (rule == 1 && p.tickCount % 200 == 0) {
       for (var stack : p.getArmorSlots())
         if (stack.getItem() instanceof ArmorItem a && a.getMaterial() == ArmorMaterials.GOLD) {
           law.report(p, 7, p.blockPosition());
@@ -66,54 +66,68 @@ final class Town {
     }
   }
 
-  static Villager actor(ServerLevel l, BlockPos b, String name, String tag) {
-    Villager v = EntityType.VILLAGER.create(l);
-    v.moveTo(b.getX() + .5, b.getY(), b.getZ() + .5, 0, 0);
-    v.setNoAi(true);
-    v.setPersistenceRequired();
-    v.setCustomName(Component.literal(name));
-    v.setCustomNameVisible(true);
-    v.addTag(tag);
-    l.addFreshEntity(v);
-    return v;
-  }
-
-  static void municipal(ServerLevel l, BlockPos b) {
-    actor(l, b.offset(2, 1, 2), "Мэр • Указы и газета", "mayor");
-    Hall.put(l, b.offset(-2, 1, 2), Blocks.LECTERN);
-    for (int i = 0; i < 100; i++) {
-      int x = l.random.nextInt(39) - 19, z = l.random.nextInt(39) - 19;
-      var t = b.offset(x, 0, z);
-      if (!l.hasChunksAt(t.offset(-5, 0, -5), t.offset(5, 0, 5))) continue;
-      t = l.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, t);
-      if (Math.abs(t.getY() - b.getY()) > 6 || !Hall.free(l, t)) continue;
+  static void municipal(ServerLevel l, BlockPos b, ServerPlayer p) {
+    Actors.post(l, b.offset(1, 1, 3), "Мэр Мирон", "mayor");
+    for (int i = 0; i < 24; i++) {
+      int dx = l.random.nextInt(45) - 22, dz = l.random.nextInt(45) - 22;
+      if (Math.abs(dx) < 14 && Math.abs(dz) < 13) continue;
+      var t = Hall.site(l, b.offset(dx, 0, dz), true);
+      if (t == null) continue;
       prison(l, t);
+      say(p, "Караульный двор: " + t.toShortString());
       return;
     }
+    say(p, "Для тюрьмы не хватило места. Арест будет проходить на месте.");
   }
 
   static void prison(ServerLevel l, BlockPos b) {
-    for (int x = -4; x <= 4; x++)
-      for (int z = -3; z <= 3; z++) {
+    Hall.base(l, b, 5, 4, Blocks.STONE_BRICKS);
+    for (int x = -5; x <= 5; x++)
+      for (int z = -4; z <= 4; z++) {
         var a = b.offset(x, 0, z);
-        Hall.put(l, a, Blocks.STONE_BRICKS);
-        Hall.put(l, a.above(4), Blocks.DEEPSLATE_TILES);
-        if (Math.abs(x) == 4 || z == -3 || z == 1 || x == 0 && z < 1) {
-          if (z == 1 && x == -2) continue;
-          for (int h = 1; h <= 3; h++)
+        boolean tower = Math.abs(x) >= 4 && Math.abs(z) >= 3;
+        boolean front = z == 4;
+        boolean rim = front || z == -4 || Math.abs(x) == 5;
+        if (tower || rim && (!front || Math.abs(x) > 1)) {
+          for (int y = 1; y <= 4; y++)
             Hall.put(
-                l, a.above(h), z == 1 || x == 0 || h == 2 ? Blocks.IRON_BARS : Blocks.STONE_BRICKS);
+                l,
+                a.above(y),
+                tower
+                    ? (y == 1 ? Blocks.CHISELED_STONE_BRICKS : Blocks.POLISHED_BASALT)
+                    : y == 2 && Math.abs(x) != 2
+                        ? Blocks.IRON_BARS
+                        : (x + z + y) % 5 == 0 ? Blocks.CRACKED_STONE_BRICKS : Blocks.STONE_BRICKS);
+        } else if (z == 1 || x == 0 && z < 1) {
+          if (z == 1 && x == -2) {
+            Hall.put(l, a.above(), Blocks.OAK_FENCE_GATE);
+            Hall.put(l, a.above(4), Blocks.DARK_OAK_PLANKS);
+          } else
+            for (int y = 1; y <= 4; y++)
+              Hall.put(l, a.above(y), y == 4 ? Blocks.DARK_OAK_PLANKS : Blocks.IRON_BARS);
         }
+        Hall.put(
+            l, a.above(5), tower ? Blocks.POLISHED_BLACKSTONE_BRICKS : Blocks.DEEPSLATE_BRICKS);
+        if (tower || rim && (x + z) % 2 == 0) Hall.put(l, a.above(6), Blocks.STONE_BRICKS);
+        if (Math.abs(x) == 5 && Math.abs(z) == 4) Hall.put(l, a.above(7), Blocks.LANTERN);
       }
-    Hall.put(l, b.offset(-2, 1, 1), Blocks.OAK_FENCE_GATE);
-    Hall.put(l, b.offset(-3, 1, -2), Blocks.COMPOSTER);
-    Hall.put(l, b.offset(2, 3, 2), Blocks.GLOWSTONE);
-    Hall.put(l, b.offset(-2, 3, -2), Blocks.GLOWSTONE);
-    actor(l, b.offset(2, 1, -1), "Заключённый № 404", "inmate");
+    for (int x = -1; x <= 1; x++) Hall.put(l, b.offset(x, 4, 4), Blocks.POLISHED_BLACKSTONE_BRICKS);
+    for (int x : new int[] {-1, 1}) {
+      Hall.lamp(l, b.offset(x, 3, 4));
+      Hall.lamp(l, b.offset(2 * x, 4, -2));
+      Hall.put(l, b.offset(4 * x, 1, -2), Blocks.SPRUCE_SLAB);
+      Hall.put(l, b.offset(4 * x, 1, -1), Blocks.SPRUCE_SLAB);
+      Hall.put(l, b.offset(4 * x, 1, -3), Blocks.WHITE_WOOL);
+      Hall.put(l, b.offset(3 * x, 1, 3), Blocks.BARREL);
+      Hall.put(l, b.offset(3 * x, 2, 3), Blocks.LANTERN);
+    }
+    Hall.put(l, b.offset(-3, 1, -3), Blocks.COMPOSTER);
+    Hall.put(l, b.offset(3, 1, -3), Blocks.CAULDRON);
+    var inmate = Actors.post(l, b.offset(2, 1, -1), "Заключённый № 404", "inmate");
+    inmate.getPersistentData().putLong("cell", b.offset(-2, 1, -1).asLong());
     var g = EntityType.IRON_GOLEM.create(l);
-    g.moveTo(b.getX() + .5, b.getY() + 1, b.getZ() + 2.5, 180, 0);
+    g.moveTo(b.getX() + .5, b.getY() + 1, b.getZ() + 2.5, 0, 0);
     g.setCustomName(Component.literal("Надзиратель"));
-    g.setCustomNameVisible(true);
     g.setPersistenceRequired();
     g.addTag("guard");
     g.restrictTo(b.above(), 6);
@@ -135,7 +149,18 @@ final class Town {
     for (var v :
         l.getEntitiesOfClass(
             Villager.class, p.getBoundingBox().inflate(96), a -> a.getTags().contains("inmate"))) {
-      var cell = v.blockPosition().west(4);
+      var memory = v.getPersistentData();
+      var cell =
+          memory.contains("cell")
+              ? BlockPos.of(memory.getLong("cell"))
+              : (memory.contains("bench")
+                      ? BlockPos.of(memory.getLong("bench"))
+                      : v.blockPosition())
+                  .west(4);
+      if (!l.hasChunksAt(cell, cell.south(4))
+          || !l.getEntitiesOfClass(
+                  ServerPlayer.class, new net.minecraft.world.phys.AABB(cell).inflate(1.5))
+              .isEmpty()) continue;
       var exit = cell.south(4);
       if (!safe(l, cell)
           || !safe(l, exit)
@@ -175,6 +200,8 @@ final class Town {
     out.putBoolean("board", true);
     out.putString("law", RULES[rule(p.serverLevel())]);
     out.putInt("rep", data(p).getInt("rep"));
+    out.putInt("day", (int) (p.level().getDayTime() / 24000 + 1));
+    out.putInt("work", data(p).getInt("work"));
     int i = 0;
     var list = new net.minecraft.nbt.ListTag();
     for (var q : p.getServer().getPlayerList().getPlayers()) {
@@ -184,6 +211,9 @@ final class Town {
       row.putUUID("face", q.getUUID());
       row.putString("name", q.getScoreboardName());
       row.putInt("stars", d.getInt("stars"));
+      row.putBoolean(
+          "paid",
+          d.getLong("paidUntil") > p.level().getGameTime() || d.getBoolean("caught") || p == q);
       row.putString("case", CRIMES[d.getInt("crime")]);
       list.add(row);
       if (++i == 64) break;
@@ -216,6 +246,6 @@ final class Town {
       say(p, "Награда за поимку: " + stars);
     }
     say(q, "Задержаны! Дело передано в суд.");
-    new Hearing(d).send(q);
+    present(q);
   }
 }

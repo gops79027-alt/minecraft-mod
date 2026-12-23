@@ -13,7 +13,7 @@ public class TrialTest {
       int yes = 0;
       for (boolean v : votes) if (v) yes++;
       if (nap) check(!votes[3]);
-      if (lawyer || lie || fake || weak && asked) check(yes >= 2);
+      if (lawyer || lie && asked || fake || weak && asked) check(yes >= 2);
       if (!lawyer && !lie && !fake && !weak) check(yes == 0);
     }
     for (int s = 1; s <= 5; s++) {
@@ -21,6 +21,14 @@ public class TrialTest {
       check(Verdict.seconds(s, false) <= 60);
       check(Verdict.seconds(s, false) == 2 * Verdict.seconds(s, true));
       check(Verdict.fine(s, true) == s);
+      for (boolean admit : new boolean[] {false, true})
+        for (boolean cash : new boolean[] {false, true})
+          for (boolean item : new boolean[] {false, true}) {
+            int kind = Verdict.penalty(s, admit, cash, item);
+            check((kind == 3) == (s >= 4));
+            check(kind != 0 || cash);
+            check(kind != 2 || item && !admit);
+          }
     }
   }
 }

@@ -3,7 +3,7 @@ loaderVersion="[47,48)"
 license="All rights reserved"
 [[mods]]
 modId="chickencourt"
-version="2.0.0"
+version="3.0.0"
 displayName="Майнкрафт: Судный день"
 description="Курицы имеют право на защиту. И вы тоже."
 [[dependencies.chickencourt]]
