@@ -57,6 +57,11 @@ final class Hall {
         }
         put(l,b.offset(0,4,3),Blocks.GOLD_BLOCK);
         for(int x:new int[]{-2,2}) put(l,b.offset(x,3,1),Blocks.GLOWSTONE);
+        for(int j=0;j<4;j++){
+            Villager juror=EntityType.VILLAGER.create(l);
+            juror.moveTo(b.getX()+(j<2?-2.5:3.5),b.getY()+1,b.getZ()+.5+2*(j%2),j<2?-90:90,0);
+            juror.setCustomName(Component.literal(Jury.NAMES[j]));juror.setNoAi(true);juror.setPersistenceRequired();juror.addTag("court_staff");l.addFreshEntity(juror);
+        }
         int i=0;
         for(String role:new String[]{"Прокурор Буряк","Судья Клюев","Адвокат Лис"}){
             Villager v=EntityType.VILLAGER.create(l);

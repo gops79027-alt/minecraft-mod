@@ -29,7 +29,7 @@ import static com.mojang.brigadier.arguments.IntegerArgumentType.*;
 
 public class Law {
     static final String[] CRIMES={"убийство курицы","кража урожая","разбитое окно",
-        "сон в чужой кровати","дом из грязи","вторжение в личное пространство крипера"};
+        "сон в чужой кровати","дом из грязи","тесный контакт с крипером","запрещённый прыжок","золотая броня","невежливость к голему","незаконное владение Краем"};
     final ForgeConfigSpec.IntValue chance,creeper,delay;
     final ForgeConfigSpec.BooleanValue halls;
     public Law(){
@@ -65,6 +65,7 @@ public class Law {
     }
     void charge(ServerPlayer p,int crime){
         var d=data(p);
+        if(d.getInt("mode")!=0){say(p,"Заседание прервано новым обвинением.");d.putInt("mode",0);}
         var r=p.getRandom();
         int stars=Verdict.stars(d.getInt("stars"));
         d.putInt("stars",stars);
@@ -72,7 +73,7 @@ public class Law {
         d.putInt("crime",crime);
         d.putInt("witness",r.nextBoolean()?crime:(crime+1+r.nextInt(5))%6);
         d.putInt("event",r.nextInt(4));
-        d.putInt("wait",0);
+        Jury.prepare(p,0);d.putInt("wait",0);
         d.putLong("next",p.level().getGameTime()+20L*delay.get());
         if(!p.getInventory().contains(new ItemStack(Court.PAPER.get())))
             p.getInventory().placeItemBackInInventory(new ItemStack(Court.PAPER.get()));
@@ -137,9 +138,9 @@ public class Law {
     }
     int open(ServerPlayer p){
         var d=data(p);
-        if(d.getInt("stars")==0) say(p,"Открытых дел нет. Осталось посадок: "+d.getInt("work"));
+        if(d.getInt("stars")==0 && d.getInt("mode")==0) say(p,"Открытых дел нет. Осталось посадок: "+d.getInt("work"));
         else if(d.getInt("jail")>0) say(p,"Сначала отбытие срока или /court escape");
-        else new Hearing(d.getInt("crime"),d.getInt("witness"),d.getInt("stars"),d.getInt("file"),d.getInt("event")).send(p);
+        else new Hearing(d).send(p);
         return 1;
     }
     static boolean take(ServerPlayer p,Item item,int count){
@@ -156,19 +157,24 @@ public class Law {
     int plea(ServerPlayer p,int file,String answer){
         var d=data(p);
         int stars=d.getInt("stars");
-        if(stars==0||file!=d.getInt("file")||d.getInt("jail")>0) return 0;
-        if(!java.util.Set.of("object","admit","lawyer").contains(answer)) return 0;
+        int mode=d.getInt("mode");if((stars==0&&mode==0)||file!=d.getInt("file")||d.getInt("jail")>0) return 0;
+        if(answer.equals("ask")||answer.equals("look")) return Jury.investigate(p,answer);
+        if(!java.util.Set.of("object","admit","lawyer","evidence","peace").contains(answer)) return 0;
+        if((answer.equals("peace")&&mode!=2)||(answer.equals("lawyer")&&mode!=0))return 0;
+        if(answer.equals("evidence")&&!d.getBoolean("looked"))return 0;
         boolean lawyer=answer.equals("lawyer");
         if(lawyer&&!take(p,Items.EMERALD,3)){
             say(p,"Адвокат: «В долг защищаю только родственников». Нужно 3 изумруда.");return 0;
         }
         boolean fraud=lawyer&&p.getRandom().nextInt(5)==0;
         if(fraud) say(p,"Адвокат исчез. На стуле осталась накладная борода.");
+        boolean won=Jury.decide(p,answer,fraud);
+        if(mode!=0)return Jury.close(p,won,answer);
         d.putInt("stars",0);
         take(p,Court.PAPER.get(),1);
         sound(p,SoundEvents.ANVIL_USE);
-        if(Verdict.acquitted(d.getInt("witness"),d.getInt("crime"),answer,fraud))
-            say(p,"§aОправдан! "+(lawyer?"Адвокат нашёл опечатку в законе.":"Свидетель перепутал уголовные дела."));
+        if(won)
+            say(p,"§aОправдан! "+(lawyer?"Адвокат нашёл опечатку в законе.":"Присяжные приняли возражение."));
         else sentence(p,stars,answer.equals("admit"),p.getRandom().nextInt(4));
         return 1;
     }
@@ -255,6 +261,10 @@ public class Law {
     @SubscribeEvent
     public void commands(RegisterCommandsEvent e){
         e.getDispatcher().register(literal("court").executes(c->open(c.getSource().getPlayerOrException()))
+            .then(literal("defend").executes(c->Jury.start(c.getSource().getPlayerOrException(),false,false)))
+            .then(literal("dragon").executes(c->Jury.start(c.getSource().getPlayerOrException(),true,false)))
+            .then(literal("demo").requires(s->s.hasPermission(2)).then(argument("mode",integer(1,2))
+                .executes(c->Jury.start(c.getSource().getPlayerOrException(),getInteger(c,"mode")==2,true))))
             .then(literal("escape").executes(c->escape(c.getSource().getPlayerOrException())))
             .then(literal("plea").then(argument("file",integer()).then(argument("answer",StringArgumentType.word())
                 .executes(c->plea(c.getSource().getPlayerOrException(),getInteger(c,"file"),StringArgumentType.getString(c,"answer"))))))

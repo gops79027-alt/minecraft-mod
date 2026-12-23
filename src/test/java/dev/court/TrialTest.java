@@ -3,11 +3,15 @@ package dev.court;
 public class TrialTest {
     static void check(boolean ok) { if (!ok) throw new AssertionError(); }
     public static void main(String[] args) {
-        for (int i=0;i<6;i++) for (int j=0;j<6;j++) {
-            check(Verdict.acquitted(i,j,"object",false)==(i!=j));
-            check(!Verdict.acquitted(i,j,"admit",false));
-            check(!Verdict.acquitted(i,j,"lawyer",true));
-            check(Verdict.acquitted(i,j,"lawyer",false));
+        for(int mask=0;mask<64;mask++){
+            boolean lawyer=(mask&1)>0,lie=(mask&2)>0,fake=(mask&4)>0;
+            boolean weak=(mask&8)>0,asked=(mask&16)>0,nap=(mask&32)>0;
+            boolean[] votes=Verdict.votes(lawyer,lie,fake,weak,asked,nap);
+            int yes=0;
+            for(boolean v:votes) if(v)yes++;
+            if(nap)check(!votes[3]);
+            if(lawyer||lie||fake||weak&&asked)check(yes>=2);
+            if(!lawyer&&!lie&&!fake&&!weak)check(yes==0);
         }
         for(int s=1;s<=5;s++){
             check(Verdict.stars(s)<=5);
