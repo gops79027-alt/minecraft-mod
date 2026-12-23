@@ -5,7 +5,7 @@
 ## Установка
 
 1. Установите 64-разрядную Java 17 и [Forge 1.20.1](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) версии 47.3.0 или более новой из ветки 47.x.
-2. Запустите профиль Forge и закройте игру. Скачайте [chicken-court-2.0.0.jar](https://raw.githubusercontent.com/gops79027-alt/minecraft-mod/v2.0.0/downloads/chicken-court-2.0.0.jar).
+2. Запустите профиль Forge и закройте игру. Скачайте [chicken-court-2.0.0.jar](https://github.com/gops79027-alt/minecraft-mod/releases/download/v2.0.0/chicken-court-2.0.0.jar).
 3. Положите JAR без распаковки в папку `mods` выбранного профиля. В Windows это обычно `%APPDATA%\.minecraft\mods`, в Linux — `~/.minecraft/mods`. На выделенном сервере установите ту же версию и на сервер, и всем игрокам.
 4. Запустите Forge и найдите «Майнкрафт: Судный день» в меню модов. Перед игрой в старом мире сделайте копию сохранения. Мод может строить здания в деревнях.
 
@@ -71,3 +71,5 @@
 
 ![Вестник](showcase/paper.png)
 ![Плакат](showcase/poster.png)
+
+[Повторная проверка побега в 2.0.0](showcase/escape-final.mp4) · [Плакат после побега](showcase/wanted-final.png)
